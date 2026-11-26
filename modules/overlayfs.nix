@@ -193,7 +193,7 @@ in {
             # at /nix/store so that it is flat.
             # This is because (for now) we build the metadata images with /nix/store in context
             # I want to change this.
-            "${metadataDir}/nix/store"
+            metadataDir
             realStoreDir
           ];
         };

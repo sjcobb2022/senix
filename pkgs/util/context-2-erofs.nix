@@ -13,13 +13,14 @@ runCommand "context-2-erofs"
 }
 ''
   root="$TMPDIR/root"
-  mkdir -p "$root/nix/store"
+  mkdir -p "$root"
   cp -r --no-dereference --attributes-only --preserve=mode \
-    ${path} "$root/nix/store"
+    ${path} "$root"
 
   mkfs.erofs -zlz4 -T 0 \
     --force-uid=0 --force-gid=0 \
     -U 00000000-0000-0000-0000-000000000000 \
     --file-contexts=${context} \
+    --mount-point=/nix/store \
     "$out" "$root"
 ''
