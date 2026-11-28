@@ -6,12 +6,13 @@
 }:
 {
   closure,
-  contexts ? "${pkgs.selinux-refpolicy}/etc/selinux/refpolicy/contexts/files",
+  contexts ? "${pkgs.selinux-refpolicy-monolithic}/etc/selinux/refpolicy/contexts/files",
 }:
 let
   mkSubs = callPackage ../pkgs/util/pkg-2-subs.nix { };
   mkContexts = callPackage ../pkgs/util/sub-2-contexts.nix { };
-  mkImage = callPackage ../pkgs/util/context-2-erofs.nix { };
+  mkTar = callPackage ../pkgs/util/path-2-tar.nix { };
+  mkImage = callPackage ../pkgs/util/tar-2-erofs.nix { };
   merge = callPackage ../pkgs/util/erofs-2-image.nix { };
 
   # "yuck gross IFD". YEH I KNOW
@@ -27,7 +28,7 @@ let
   imageFor =
     path:
     mkImage {
-      inherit path;
+      tar = mkTar path;
       context = "${contextFor path}/file_contexts";
     };
 in

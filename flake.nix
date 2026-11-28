@@ -49,7 +49,7 @@
       };
     in
     {
-      overlays.default = import ./overlay.nix;
+      overlays.default = import ./overlays;
 
       nixosModules.senix = import ./modules/selinux.nix;
       nixosModules.overlayfs = import ./modules/overlayfs.nix;
