@@ -18,10 +18,9 @@ let
     include = "/usr/include";
   };
 
-  base = builtins.unsafeDiscardStringContext (baseNameOf path);
   arms = lib.concatStringsSep "\n" (lib.mapAttrsToList (n: to: "${n}) to=${to} ;;") dirMap);
 in
-runCommand "pkgs-2-subs-${base}" { } ''
+runCommand "pkgs-2-subs" { } ''
   for d in ${path}/*; do # We only really need to look at the top level structure
     [ -e "$d" ] || [ -L "$d" ] || continue
     n=$(basename "$d")

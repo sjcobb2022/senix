@@ -16,13 +16,14 @@ final: prev: {
   };
 
   # use override erofs-utils for packages
-  erofs-utils = (prev.erofs-utils.override {selinuxSupport = true;}).overrideAttrs (
-    old: let
+  erofs-utils = (prev.erofs-utils.override { selinuxSupport = true; }).overrideAttrs (
+    old:
+    let
       patch = ./patches/erofs-utils-${old.version}.patch;
-    in {
+    in
+    {
       patches = final.lib.unique (
-        (old.patches or [])
-        ++ final.lib.optional (builtins.pathExists patch) patch
+        (old.patches or [ ]) ++ final.lib.optional (builtins.pathExists patch) patch
       );
     }
   );
