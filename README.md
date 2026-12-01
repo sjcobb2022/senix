@@ -225,6 +225,8 @@ List of packages that need selinux support.
 We can use `semodule_unpackage` to get a module and a file context out from a
 compiled `.pp`. This is notably useful for handling the compiled refpolicy.
 
+Alternatively, and this is the approach taken in the module, we can build the refpolicy in monolithic mode, which produces a single large `file_contexts` file.
+
 ## mkfs.erofs
 
 We do have the ability to pass file contexts into mkfs.erofs... which may
@@ -239,6 +241,10 @@ useful, for example, for creating a tiny erofs image for every package (which
 can be evaluated probably in parallel by that point since all the closure paths
 would be known), and then merging them all into one big package. Performance
 wise, I have no idea if that would work.
+
+Because we need to add trusted.overlay.metacopy (and maybe redirect), and the nix build environment does not have CAP_SYS_ADMIN, we append this metadata with tar with a `SCHILY` prepended attribute. This is beneficial as it allows essentially putting off the requirement for `CAP_SYS_ADMIN` until mounting time (which is what we want).
+
+However, erofs-utils does not have the ability to ALSO append the `file_context` when in tar mode, so we need to patch it so we can spend the appropriate attributes needed for this project.
 
 ## On making selinux rules match the nix store
 
