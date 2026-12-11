@@ -108,7 +108,7 @@ pkgs.runCommand "erofs-generation" { nativeBuildInputs = [ pkgs.erofs-utils ]; }
 
   # all the labels on the unique images are the
   labels ${merged} > merged-labels
-  test -z "$(comm -13 union merged-labels)"
+  diff -u union merged-labels
 
   # we have the static uuid so that it doesn't create a new derivation output each time
   dump.erofs -s ${merged} | grep -i uuid | grep -F 00000000-0000-0000-0000-000000000000
@@ -119,6 +119,10 @@ pkgs.runCommand "erofs-generation" { nativeBuildInputs = [ pkgs.erofs-utils ]; }
   dump.erofs --ls --path=/ ${imgErofs} | grep -F "$nameH"
   ! dump.erofs --ls --path=/ ${imgErofs} | grep -F "$nameO"
   grep -aqF "$expected" ${imgErofs}
+
+  # Everything in the correct location
+  dump.erofs --ls --path=/$nameC/bin ${imgErofs} | grep -F consumer
+  dump.erofs --ls --path=/$nameH/bin ${imgErofs} | grep -F hostname
 
   # the modified hostnames are the same, not dependant over the pkg name
   cmp ${imgHostname} ${imgHostname'}

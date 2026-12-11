@@ -1,36 +1,44 @@
-From 6d21ca6469b7eaa427e07b1712c7264cba3a49e2 Mon Sep 17 00:00:00 2001
+From e2878d7683e4f86590b60a6a117a2e0c9b991948 Mon Sep 17 00:00:00 2001
 From: Samuel Cobb <sjcobb2003@gmail.com>
-Date: Sat, 28 Nov 2026 13:06:18 +0000
-Subject: [PATCH] erofs-utils: mkfs: enable selinux file-contexts when parsing
- tar images
+Date: Thu, 10 Dec 2026 22:16:31 +0000
+Subject: [PATCH] erofs-utils: mkfs: apply selinux file-contexts to tar inputs
 
+Currently, one is unable to create an erofs image labeled with selinux
+metadata when using a tar input. For my use-case, this is used to add
+SCHILY trusted attributes in a build environment when CAP_SYS_ADMIN is
+not present, therefore deferring this requirement until the image is
+mounted. This implementation replaces any existing security.selinux
+xattrs that may be present in favour of the ones provided in
+--file-contexts. Behaviour without --file-contexts is unchanged.
+
+Signed-off-by: Samuel Cobb <sjcobb2003@gmail.com>
 ---
  include/erofs/xattr.h |  1 +
  lib/tar.c             |  4 ++++
- lib/xattr.c           | 17 +++++++++++++++++
- 3 files changed, 22 insertions(+)
+ lib/xattr.c           | 19 +++++++++++++++++++
+ 3 files changed, 24 insertions(+)
 
 diff --git a/include/erofs/xattr.h b/include/erofs/xattr.h
-index d12c292..eee8e41 100644
+index 802dfe5..df27f07 100644
 --- a/include/erofs/xattr.h
 +++ b/include/erofs/xattr.h
-@@ -28,6 +28,7 @@ ssize_t erofs_sys_lsetxattr(const char *path, const char *name,
- 
- int erofs_xattr_init(struct erofs_sb_info *sbi);
- int erofs_scan_file_xattrs(struct erofs_inode *inode);
+@@ -60,6 +60,7 @@ int erofs_set_ovl_xattr(struct erofs_inode *inode, enum erofs_ovl_xattr type,
+ 			const void *value, size_t size);
+ void erofs_clear_ovl_xattr(struct erofs_inode *inode, enum erofs_ovl_xattr type);
+ bool erofs_has_ovl_xattr(struct erofs_inode *inode, enum erofs_ovl_xattr type);
 +int erofs_set_selabel_xattr(struct erofs_inode *inode);
- int erofs_prepare_xattr_ibody(struct erofs_inode *inode, bool noroom);
- char *erofs_export_xattr_ibody(struct erofs_inode *inode);
- int erofs_load_shared_xattrs_from_path(struct erofs_sb_info *sbi, const char *path,
+ int erofs_read_xattrs_from_disk(struct erofs_inode *inode);
+ 
+ bool erofs_xattr_prefix_matches(const char *key, unsigned int *index,
 diff --git a/lib/tar.c b/lib/tar.c
-index cf60b02..9cb07b8 100644
+index 9fca2e9..d764377 100644
 --- a/lib/tar.c
 +++ b/lib/tar.c
-@@ -1225,6 +1225,10 @@ new_inode:
+@@ -1239,6 +1239,10 @@ new_inode:
  		goto out;
  
  	ret = tarerofs_apply_xattrs(inode, &eh.xattrs);
-+        if(ret)
++        if (ret)
 +                goto out;
 +
 +        ret = erofs_set_selabel_xattr(inode);
@@ -38,17 +46,17 @@ index cf60b02..9cb07b8 100644
  out:
  	if (eh.path != path)
 diff --git a/lib/xattr.c b/lib/xattr.c
-index af45075..e977f66 100644
+index ab0b664..df47b55 100644
 --- a/lib/xattr.c
 +++ b/lib/xattr.c
-@@ -655,6 +655,23 @@ static int erofs_droid_xattr_set_caps(struct erofs_inode *inode)
+@@ -663,6 +663,25 @@ bool erofs_has_ovl_xattr(struct erofs_inode *inode, enum erofs_ovl_xattr type)
+ 	return erofs_getxattr(inode, erofs_ovl_xattr_names[type], NULL, 0) >= 0;
  }
- #endif
  
 +int erofs_set_selabel_xattr(struct erofs_inode *inode)
 +{
 +#ifdef HAVE_LIBSELINUX
-+	struct erofs_xattritem *item;
++        struct erofs_xattritem *item;
 +
 +	item = erofs_get_selabel_xattr(inode->sbi, inode->i_srcpath,
 +				       inode->i_mode);
@@ -56,15 +64,17 @@ index af45075..e977f66 100644
 +		return PTR_ERR(item);
 +	if (!item)
 +		return 0;
++
 +	erofs_removexattr(inode, XATTR_NAME_SECURITY_SELINUX);
 +	return erofs_inode_xattr_add(&inode->i_xattrs, item);
-+#endif
++#else
 +        return 0;
++#endif
 +}
 +
- int erofs_scan_file_xattrs(struct erofs_inode *inode)
+ #ifdef WITH_ANDROID
+ static int erofs_droid_xattr_set_caps(struct erofs_inode *inode)
  {
- 	int ret;
 -- 
 2.51.2
 
