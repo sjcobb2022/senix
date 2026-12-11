@@ -82,59 +82,6 @@ in
 
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
-      # Assertions
-      (
-        let
-          asPath = p: /. + p;
-
-          isNormalised = p: lib.hasPrefix "/" p && toString (asPath p) == p;
-
-          components = p: lib.path.subpath.components (lib.path.splitRoot (asPath p)).subpath;
-
-          isRootLevel = p: isNormalised p && lib.length (components p) == 1;
-
-          existingMountPoints = lib.mapAttrsToList (_: fs: fs.mountPoint) baseFileSystems;
-
-          dirAssertions = name: p: {
-            assertions = [
-              {
-                assertion = isRootLevel p;
-                message = ''
-                  security.selinux.store.${name} must be a normalised root level path such as
-                  "/.nix-store", but it is set to "${p}".
-                '';
-              }
-              {
-                assertion = !(lib.elem p existingMountPoints);
-                message = ''
-                  security.selinux.store.${name} ("${p}") is already used as the mount point
-                  of another file system.
-                '';
-              }
-            ];
-          };
-        in
-        lib.mkMerge [
-          (dirAssertions "realStoreDir" realStoreDir)
-          (dirAssertions "metadataDir" metadataDir)
-          {
-            assertions = [
-              {
-                assertion = realStoreDir != metadataDir;
-                message = ''
-                  security.selinux.store.realStoreDir and security.selinux.store.metadataDir
-                  must be different paths, but both are set to "${realStoreDir}".
-                '';
-              }
-              {
-                assertion = config.security.selinux.enable;
-                message = "security.selinux.store.enable requires security.selinux.enable.";
-              }
-            ];
-          }
-        ]
-      )
-
       # Common store and settings
       {
         # Point it to the right store. For builders etc.
@@ -253,6 +200,59 @@ in
       #     }
       #   ];
       # })
+
+      # Assertions
+      (
+        let
+          asPath = p: /. + p;
+
+          isNormalised = p: lib.hasPrefix "/" p && toString (asPath p) == p;
+
+          components = p: lib.path.subpath.components (lib.path.splitRoot (asPath p)).subpath;
+
+          isRootLevel = p: isNormalised p && lib.length (components p) == 1;
+
+          existingMountPoints = lib.mapAttrsToList (_: fs: fs.mountPoint) baseFileSystems;
+
+          dirAssertions = name: p: {
+            assertions = [
+              {
+                assertion = isRootLevel p;
+                message = ''
+                  security.selinux.store.${name} must be a normalised root level path such as
+                  "/.nix-store", but it is set to "${p}".
+                '';
+              }
+              {
+                assertion = !(lib.elem p existingMountPoints);
+                message = ''
+                  security.selinux.store.${name} ("${p}") is already used as the mount point
+                  of another file system.
+                '';
+              }
+            ];
+          };
+        in
+        lib.mkMerge [
+          (dirAssertions "realStoreDir" realStoreDir)
+          (dirAssertions "metadataDir" metadataDir)
+          {
+            assertions = [
+              {
+                assertion = realStoreDir != metadataDir;
+                message = ''
+                  security.selinux.store.realStoreDir and security.selinux.store.metadataDir
+                  must be different paths, but both are set to "${realStoreDir}".
+                '';
+              }
+              {
+                assertion = config.security.selinux.enable;
+                message = "security.selinux.store.enable requires security.selinux.enable.";
+              }
+            ];
+          }
+        ]
+      )
     ]
   );
 }
