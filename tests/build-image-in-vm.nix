@@ -16,10 +16,6 @@ pkgs.testers.nixosTest {
       self.nixosModules.default
     ];
 
-    nixpkgs.overlays = [
-      self.overlays.default
-    ];
-
     security.selinux.enable = true;
     security.selinux.mode = "enforcing";
 

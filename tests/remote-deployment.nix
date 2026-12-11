@@ -90,10 +90,6 @@ let
       # Allow switching to this configuration.
       system.switch.enable = true;
 
-      nixpkgs.overlays = [
-        self.overlays.default
-      ];
-
       security.selinux.enable = true;
       security.selinux.mode = "permissive";
 
