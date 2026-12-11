@@ -17,16 +17,19 @@ Current ideas to get support working:
 
 1. immutable `/nix/store` overlay which is generated on `nixos-rebuild switch`
    similarly to `etc.overlay`.
-2. patched nix distributable which adds metadata to derivations / NARs so we
-   could attach rules via the metadata.
-3. Maintain a set of overlays externally, which add a `passthru.selinux.roles`
+2. ~~patched nix distributable which adds metadata to derivations / NARs so we
+   could attach rules via the metadata.~~ (would still require patches to
+   nixpkgs or nixlang)
+3. ~~Maintain a set of overlays externally, which add a `passthru.selinux.roles`
    which define the roles for all outputs of a derivation. This would require
-   most of nixpkgs pkgs to be ported over.
-4. Hook into the nix cpp and use RegisterStoreImplementation to register a new
+   most of nixpkgs pkgs to be ported over.~~ (would still require patches to
+   nixlang for attribute stuff)
+4. ~~Hook into the nix cpp and use RegisterStoreImplementation to register a new
    store implementation which writes to the nix store and generates metadata
-   matching some rules?
-5. Custom FUSE filesystem. Control how xattrs are done on the level of the
-   fusefs.
+   matching some rules?~~ Perhaps overcomplicated and removes a sense of the
+   "staticness" that nix brings to the table.
+5. ~~Custom FUSE filesystem. Control how xattrs are done on the level of the
+   fusefs.~~ (overly complex and once again not static enough).
 
 The "most nix approach" I feel is option 1, since we can define rules. HOWEVER
 this limits updating SELinux rules to build time. Meaning that a new derivation
@@ -90,28 +93,22 @@ deterministically. This could be done, but would need some careful design.
       the new configuration will be evaluated with the previous generations
       rules. Therefore it could be outdated/softlock.
 
-### Nice to haves with static image generation:
-
-1. Tagging a parent directory
-2. Path globbing ala
-   `/usr/sbin/httpd(\.worker)?	--	system_u:object_r:httpd_exec_t:s`
-3. Ability to overlay sparsely e.g. we still have access to everything in the
-   nix store, but the image just adds metadata to the paths that match the
-   specified patterns.
-
 ### Nix to haves in a nix module:
 
-1. Some sort of DSL for defining rules
-2. Some way to tag an entire derivation
-3. Ability to create new selinux types, roles and users. (perhaps related to
-   \#1)
+1. ~~Some sort of DSL for defining rules~~ (done in lib)
+2. ~~Some way to tag an entire derivation~~ (done as process of getting
+   refpolicy to work).
+3. Ability to either combine nix rules and other policies, may have to build a
+   new refpolicy each time (i.e. include custom cil in build of the refpolicy)
 
 ### Approaches to getting an overlay work
 
-1. Write a small program to walk the nix store with the specified rules, and
-   then create the overlay.
-2. Find some sort of FS which handles the tagging easily via it's construction.
-   May still require some scripting.
+1. ~~Write a small program to walk the nix store with the specified rules, and
+   then create the overlay.~~ (Done in nix with some yucky IFD evaluation hacks)
+2. ~~Find some sort of FS which handles the tagging easily via it's
+   construction. May still require some scripting.~~ (I didn't know about the
+   existence of erofs before writing this, but luckily it has labeling builtin
+   to it's mkfs)
 
 ## Extras
 
@@ -119,18 +116,21 @@ https://opensource.com/business/13/11/selinux-policy-guide
 
 ### secil / nix dsl
 
-This is not necessarily a priority, and could in fact be provided in another
+~~This is not necessarily a priority, and could in fact be provided in another
 flake, or something external. However, since SELinux
 [CIL](https://github.com/SELinuxProject/selinux/tree/main/secilc) is basically a
 functional language, we could quite easily create a nix wrapper which generates
-this from some syntax tree.
+this from some syntax tree.~~
 
-If we have issues executing cil, we can still then render it to whatever
-structure we need to get it to work.
+~~If we have issues executing cil, we can still then render it to whatever
+structure we need to get it to work.~~
 
-Given that CIL is an intermediary format, we could use this to either format
+~~Given that CIL is an intermediary format, we could use this to either format
 written rules as "regular" file_contexts.local, or format the CIL intermediary
-to CIL, and then compile it.
+to CIL, and then compile it.~~
+
+See lib for referenced sexp cil renderer. Lucky that CIL is a SEXP language
+since it maps very nicely in to nix world.
 
 ## who is this for?
 
@@ -188,9 +188,6 @@ deployable systems are the core target for this. We can play into their
 staticness to some degree here, so that we don't need a boatload of dynamic
 scripts.
 
-This leads to the conclusion that option 2 from the plans section is most likely
-the best approach still.
-
 One further point that this raises is that for enterprise and governmental
 bodies, deployment of a configuration is often not done on-device. It would
 probably be done remotely. Therefore, it is appropriate to require an approach
@@ -222,10 +219,13 @@ List of packages that need selinux support.
 
 ## Note on extraction of file contexts
 
-We can use `semodule_unpackage` to get a module and a file context out from a
-compiled `.pp`. This is notably useful for handling the compiled refpolicy.
+~~We can use `semodule_unpackage` to get a module and a file context out from a
+compiled `.pp`. This is notably useful for handling the compiled refpolicy.~~
+Will not do.
 
-Alternatively, and this is the approach taken in the module, we can build the refpolicy in monolithic mode, which produces a single large `file_contexts` file.
+Alternatively, and this is the approach taken in the module, we can build the
+refpolicy in monolithic mode, which produces a single large `file_contexts`
+file.
 
 ## mkfs.erofs
 
@@ -242,9 +242,15 @@ can be evaluated probably in parallel by that point since all the closure paths
 would be known), and then merging them all into one big package. Performance
 wise, I have no idea if that would work.
 
-Because we need to add trusted.overlay.metacopy (and maybe redirect), and the nix build environment does not have CAP_SYS_ADMIN, we append this metadata with tar with a `SCHILY` prepended attribute. This is beneficial as it allows essentially putting off the requirement for `CAP_SYS_ADMIN` until mounting time (which is what we want).
+Because we need to add trusted.overlay.metacopy (and maybe redirect), and the
+nix build environment does not have CAP_SYS_ADMIN, we append this metadata with
+tar with a `SCHILY` prepended attribute. This is beneficial as it allows
+essentially putting off the requirement for `CAP_SYS_ADMIN` until mounting time
+(which is what we want).
 
-However, erofs-utils does not have the ability to ALSO append the `file_context` when in tar mode, so we need to patch it so we can spend the appropriate attributes needed for this project.
+However, erofs-utils does not have the ability to ALSO append the `file_context`
+when in tar mode, so we need to patch it so we can spend the appropriate
+attributes needed for this project.
 
 ## On making selinux rules match the nix store
 
@@ -262,3 +268,6 @@ If we were able to mark the output of the derivation as an alias to /usr or in
 fact simply the root we would be able to apply all the same rules that.
 
 Or just set the contexts in the contexts OF the root.
+
+This IS the method in which we have gone for since it means using refpolicy-like
+structures much more feasible.
