@@ -10,7 +10,6 @@
 runCommand "tar-2-erofs"
   {
     nativeBuildInputs = [
-      # (erofs-utils.override {selinuxSupport = true;})
       erofs-utils
     ];
     meta.platforms = lib.platforms.linux;

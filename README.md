@@ -11,6 +11,18 @@ Heavily based on RossTheComputerGuy's work and
 
 Made without the use of AI.
 
+## TODOs
+
+- [ ] Combine the packages the per-package util packages together, it increases
+      build time way too much and also takes a load of additional disk space.
+- [ ] Upstream erofs patch (in progress:
+      https://lore.kernel.org/linux-erofs/20261211154906.246731-1-sjcobb2003@gmail.com/T/#u)
+- [ ] Integrate CIL library attempt.
+- [ ] Consider initrd mount instead of manual mounting stuff.
+- [ ] Upstream userspace stuff to make selinux compatible.
+- [ ] Write test suite for just mounting (should also validate file size which
+      was prev error in code).
+
 ## Plans
 
 Current ideas to get support working:
