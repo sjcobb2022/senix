@@ -2,16 +2,16 @@
   pkgs,
   self,
   ...
-}:
-let
-  inherit (import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs)
+}: let
+  inherit
+    (import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs)
     snakeOilPrivateKey
     snakeOilPublicKey
     ;
 
   deployableBase = {
     services.openssh.enable = true;
-    users.users.root.openssh.authorizedKeys.keys = [ snakeOilPublicKey ];
+    users.users.root.openssh.authorizedKeys.keys = [snakeOilPublicKey];
 
     # A deployable machine should be able to write to the bootloader entry.
     virtualisation.useBootLoader = true;
@@ -26,11 +26,11 @@ let
     virtualisation.fileSystems."/".autoResize = true;
 
     # So we have getfattr
-    environment.systemPackages = [ pkgs.attr ];
+    environment.systemPackages = [pkgs.attr];
   };
 
-  deployableStoreMount = { config, ... }: {
-    imports = [ deployableBase ];
+  deployableStoreMount = {config, ...}: {
+    imports = [deployableBase];
 
     virtualisation.useNixStoreImage = true;
     virtualisation.writableStore = true;
@@ -47,87 +47,80 @@ let
     ];
   };
 
-  deployableBindStore =
-    {
-      config,
-      lib,
-      ...
-    }:
-    {
-      imports = [ deployableBase ];
+  deployableBindStore = {
+    config,
+    lib,
+    ...
+  }: {
+    imports = [deployableBase];
 
-      virtualisation.mountHostNixStore = lib.mkForce false;
-      virtualisation.useNixStoreImage = lib.mkForce false;
-      virtualisation.writableStore = lib.mkForce false;
+    virtualisation.mountHostNixStore = lib.mkForce false;
+    virtualisation.useNixStoreImage = lib.mkForce false;
+    virtualisation.writableStore = lib.mkForce false;
 
-      assertions = [
-        {
-          assertion = !(config.virtualisation.fileSystems ? "/nix/store");
-          message = ''
-            deployableBindStore expects no "/nix/store" entry in
-            virtualisation.fileSystems (hasStoreMount = false), but one exists.
-          '';
-        }
-      ];
-    };
-
-  mkTarget =
-    {
-      deployable,
-      initial,
-    }:
-    {
-      lib,
-      nodes,
-      ...
-    }:
-    {
-      imports = [
-        deployable
-        self.nixosModules.default
-      ];
-
-      # Allow switching to this configuration.
-      system.switch.enable = true;
-
-      security.selinux.enable = true;
-      security.selinux.mode = "permissive";
-
-      networking.hostName = lib.mkForce initial;
-      networking.interfaces.eth1.ipv4.addresses =
-        lib.mkForce
-          nodes.${initial}.networking.interfaces.eth1.ipv4.addresses;
-    };
-in
-pkgs.testers.nixosTest {
-  name = "remote-deployment";
-
-  nodes = {
-    machine1 = { nodes, ... }: {
-      nix.settings.experimental-features = [ "nix-command" ];
-      virtualisation.additionalPaths = [
-        nodes.target2.system.build.toplevel
-        nodes.target3.system.build.toplevel
-      ];
-    };
-
-    machine2.imports = [ deployableStoreMount ];
-    machine3.imports = [ deployableBindStore ];
-
-    target2 = mkTarget {
-      deployable = deployableStoreMount;
-      initial = "machine2";
-    };
-
-    target3 = mkTarget {
-      deployable = deployableBindStore;
-      initial = "machine3";
-    };
+    assertions = [
+      {
+        assertion = !(config.virtualisation.fileSystems ? "/nix/store");
+        message = ''
+          deployableBindStore expects no "/nix/store" entry in
+          virtualisation.fileSystems (hasStoreMount = false), but one exists.
+        '';
+      }
+    ];
   };
 
-  testScript =
-    { nodes, ... }:
-    let
+  mkTarget = {
+    deployable,
+    initial,
+  }: {
+    lib,
+    nodes,
+    ...
+  }: {
+    imports = [
+      deployable
+      self.nixosModules.default
+    ];
+
+    # Allow switching to this configuration.
+    system.switch.enable = true;
+
+    security.selinux.enable = true;
+    security.selinux.mode = "enforcing";
+
+    networking.hostName = lib.mkForce initial;
+    networking.interfaces.eth1.ipv4.addresses =
+      lib.mkForce
+      nodes.${initial}.networking.interfaces.eth1.ipv4.addresses;
+  };
+in
+  pkgs.testers.nixosTest {
+    name = "remote-deployment";
+
+    nodes = {
+      machine1 = {nodes, ...}: {
+        nix.settings.experimental-features = ["nix-command"];
+        virtualisation.additionalPaths = [
+          nodes.target2.system.build.toplevel
+          nodes.target3.system.build.toplevel
+        ];
+      };
+
+      machine2.imports = [deployableStoreMount];
+      machine3.imports = [deployableBindStore];
+
+      target2 = mkTarget {
+        deployable = deployableStoreMount;
+        initial = "machine2";
+      };
+
+      target3 = mkTarget {
+        deployable = deployableBindStore;
+        initial = "machine3";
+      };
+    };
+
+    testScript = {nodes, ...}: let
       toplevel2 = nodes.target2.system.build.toplevel;
       toplevel3 = nodes.target3.system.build.toplevel;
 
@@ -135,8 +128,7 @@ pkgs.testers.nixosTest {
       metadataDir2 = nodes.target2.security.selinux.store.metadataDir;
       realStoreDir3 = nodes.target3.security.selinux.store.realStoreDir;
       metadataDir3 = nodes.target3.security.selinux.store.metadataDir;
-    in
-    ''
+    in ''
       machine1.start()
       machine2.start()
       machine3.start()
@@ -208,22 +200,6 @@ pkgs.testers.nixosTest {
           fstype = machine3.succeed("findmnt -no FSTYPE ${realStoreDir3}").strip()
           assert fstype != "overlay", "overlay propagated into ${realStoreDir3}"
 
-      with subtest("debug hostname label"):
-          path = machine2.succeed("readlink -f $(command -v hostname)").strip()
-          pkg = path.split("/")[3]
-          print(machine2.succeed(f"getfattr -d -m - -h {path} 2>&1 || true"))
-          print(machine2.succeed(f"getfattr -d -m - -h ${metadataDir2}/{pkg}/bin/hostname 2>&1 || true"))
-          print(machine2.succeed(f"getfattr -d -m - -h ${realStoreDir2}/{pkg}/bin/hostname 2>&1 || true"))
-          print(machine2.succeed("cat /sys/fs/selinux/enforce 2>&1 || true"))
-          print(machine2.succeed("grep -E 'selinux|erofs|overlay' /proc/mounts"))
-
-      # with subtest("debug metadata layout"):
-      #     print(machine2.succeed("ls -la ${metadataDir2} | head"))
-      #     print(machine2.succeed("find ${metadataDir2} -name hostname 2>&1 | head"))
-      #     print(machine2.succeed("ls ${metadataDir2} | wc -l"))
-      #     print(machine2.succeed("getfattr -d -m - -h ${toplevel2} 2>&1 || true"))
-      #     print(machine2.succeed("find ${metadataDir2} -type f | head -3 | xargs -r getfattr -d -m - -h 2>&1 || true"))
-
       with subtest("labeled executable (hostname) runs and is labeled"):
           assert machine2.succeed("hostname").strip() == "machine2"
           assert machine3.succeed("hostname").strip() == "machine3"
@@ -236,15 +212,15 @@ pkgs.testers.nixosTest {
            # machine2
            fstype = machine2.succeed("findmnt -fno FSTYPE /nix/store").strip()
            assert fstype == "overlay", f"unexpected machine2 /nix/store fstype: {fstype!r}"
-           # assert machine2.succeed("getenforce").strip() == "Enforcing"
-           # machine2.wait_for_open_port(22)
-           # assert machine1.succeed("ssh root@machine2 getenforce").strip() == "Enforcing"
+           assert machine2.succeed("getenforce").strip() == "Enforcing"
+           machine2.wait_for_open_port(22)
+           assert machine1.succeed("ssh root@machine2 getenforce").strip() == "Enforcing"
 
            # machine3
            fstype = machine3.succeed("findmnt -fno FSTYPE /nix/store").strip()
            assert fstype == "overlay", f"unexpected machine3 /nix/store fstype: {fstype!r}"
-           # assert machine3.succeed("getenforce").strip() == "Enforcing"
-           # machine3.wait_for_open_port(22)
-           # assert machine1.succeed("ssh root@machine3 getenforce").strip() == "Enforcing"
+           assert machine3.succeed("getenforce").strip() == "Enforcing"
+           machine3.wait_for_open_port(22)
+           assert machine1.succeed("ssh root@machine3 getenforce").strip() == "Enforcing"
     '';
-}
+  }
