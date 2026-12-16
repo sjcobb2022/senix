@@ -1,63 +1,130 @@
-From e0958780cc700c65f08bf436fef7b54d96398a3d Mon Sep 17 00:00:00 2001
+From 1468d337c6c572738253a853b5868d7f37310c02 Mon Sep 17 00:00:00 2001
 From: Samuel Cobb <sjcobb2003@gmail.com>
-Date: Fri, 11 Dec 2026 15:54:32 +0000
-Subject: [PATCH] erofs-utils: mkfs: enable selinux file-contexts when parsing
- tar images
+Date: Wed, 16 Dec 2026 01:17:25 +0000
+Subject: [PATCH] erofs-utils: mkfs: 1.9.4 apply selinux file-contexts to tar
+ inputs
 
 ---
+ include/erofs/tar.h   |  1 +
  include/erofs/xattr.h |  1 +
- lib/tar.c             |  4 ++++
- lib/xattr.c           | 18 ++++++++++++++++++
- 3 files changed, 23 insertions(+)
+ lib/tar.c             | 49 +++++++++++++++++++++++++++++++++++++++++++
+ lib/xattr.c           | 20 ++++++++++++++++++
+ mkfs/main.c           |  6 ++++++
+ 5 files changed, 77 insertions(+)
 
+diff --git a/include/erofs/tar.h b/include/erofs/tar.h
+index a816633..3e56659 100644
+--- a/include/erofs/tar.h
++++ b/include/erofs/tar.h
+@@ -65,6 +65,7 @@ struct erofs_importer;
+ void erofs_iostream_close(struct erofs_iostream *ios);
+ int erofs_iostream_open(struct erofs_iostream *ios, int fd, int decoder);
+ int tarerofs_parse_tar(struct erofs_importer *im, struct erofs_tarfile *tar);
++int tarerofs_apply_selabels(struct erofs_inode *root);
+ 
+ #ifdef __cplusplus
+ }
 diff --git a/include/erofs/xattr.h b/include/erofs/xattr.h
-index d12c292..eee8e41 100644
+index d12c292..00a35ed 100644
 --- a/include/erofs/xattr.h
 +++ b/include/erofs/xattr.h
 @@ -28,6 +28,7 @@ ssize_t erofs_sys_lsetxattr(const char *path, const char *name,
  
  int erofs_xattr_init(struct erofs_sb_info *sbi);
  int erofs_scan_file_xattrs(struct erofs_inode *inode);
-+int erofs_set_selabel_xattr(struct erofs_inode *inode);
++int erofs_set_selabel_xattr(strict erofs_inode *root, const char *path);
  int erofs_prepare_xattr_ibody(struct erofs_inode *inode, bool noroom);
  char *erofs_export_xattr_ibody(struct erofs_inode *inode);
  int erofs_load_shared_xattrs_from_path(struct erofs_sb_info *sbi, const char *path,
 diff --git a/lib/tar.c b/lib/tar.c
-index cf60b02..9cb07b8 100644
+index cf60b02..bb56c2c 100644
 --- a/lib/tar.c
 +++ b/lib/tar.c
-@@ -1225,6 +1225,10 @@ new_inode:
- 		goto out;
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0+ OR MIT
++#define _GNU_SOURCE
+ #include <unistd.h>
++#include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/stat.h>
+@@ -676,6 +678,53 @@ void tarerofs_remove_inode(struct erofs_inode *inode)
+ 	--inode->i_parent->i_nlink;
+ }
  
- 	ret = tarerofs_apply_xattrs(inode, &eh.xattrs);
-+        if(ret)
-+                goto out;
++#ifdef HAVE_LIBSELINUX
++static int tarerofs_set_selabels(struct erofs_inode *inode, const char *path)
++{
++        struct erofs_dentry *d;
++        int ret;
 +
-+        ret = erofs_set_selabel_xattr(inode);
- 
- out:
- 	if (eh.path != path)
++        ret = erofs_set_selabel_xattr(inode, path);
++        
++        if (ret)
++                return ret;
++
++        if (!S_ISDIR(inode->i_mode))
++                return 0;
++
++        list_for_each_entry(d, &inode->i_subdirs, d_child){
++                char *subpath;
++
++                if(!d->inode || is_dot_dotdot(d->name))
++                        continue;
++
++                if(*path)
++                        ret = asprintf(&subpath, "%s%s", path, d->name);
++                else
++                        ret = asprintf(&subpath, "%s", d->name);
++
++                if (ret < 0)
++                        return -ENOMEM;
++
++                ret = tarerofs_set_selabels(d->inode, subpath);
++
++                free(subpath);
++                if (ret)
++                        return ret;
++        }
++        return 0;
++}
++#endif
++
++int tarerofs_apply_selabels(struct erofs_inode *root)
++{
++#ifdef HAVE_LIBSELINUX
++        if(cfg.sehnd)
++                return tarerofs_set_selabels(root, "");
++#endif
++        return 0;
++}
++
+ static int tarerofs_write_uncompressed_file(struct erofs_inode *inode,
+ 					    struct erofs_tarfile *tar)
+ {
 diff --git a/lib/xattr.c b/lib/xattr.c
-index af45075..fbd2223 100644
+index af45075..27cfe4e 100644
 --- a/lib/xattr.c
 +++ b/lib/xattr.c
-@@ -655,6 +655,24 @@ static int erofs_droid_xattr_set_caps(struct erofs_inode *inode)
+@@ -655,6 +655,26 @@ static int erofs_droid_xattr_set_caps(struct erofs_inode *inode)
  }
  #endif
  
-+int erofs_set_selabel_xattr(struct erofs_inode *inode)
++int erofs_set_selabel_xattr(struct erofs_inode *inode, const char *path)
 +{
 +#ifdef HAVE_LIBSELINUX
-+	struct erofs_xattritem *item;
++        struct erofs_xattritem *item;
++        
++        if(!cfg.sehnd)
++                return 0;
 +
-+	item = erofs_get_selabel_xattr(inode->sbi, inode->i_srcpath,
-+				       inode->i_mode);
-+	if (IS_ERR(item))
-+		return PTR_ERR(item);
-+	if (!item)
-+		return 0;
-+	erofs_removexattr(inode, XATTR_NAME_SECURITY_SELINUX);
-+	return erofs_inode_xattr_add(&inode->i_xattrs, item);
++        erofs_removexattr(inode, XATTR_NAME_SECURITY_SELINUX);
++        item = erofs_get_selabel_xattr(inode->sbi, path, inode->i_mode);
++        if(IS_ERR(item))
++                return PTR_ERR(item);
++        if(!item)
++                return 0;
++        return erofs_inode_xattr_add(&inode->i_xattrs, item);
 +#else
 +        return 0;
 +#endif
@@ -66,6 +133,23 @@ index af45075..fbd2223 100644
  int erofs_scan_file_xattrs(struct erofs_inode *inode)
  {
  	int ret;
+diff --git a/mkfs/main.c b/mkfs/main.c
+index 929ce7c..f4654a2 100644
+--- a/mkfs/main.c
++++ b/mkfs/main.c
+@@ -2016,6 +2016,12 @@ int main(int argc, char **argv)
+ 	if (err < 0)
+ 		goto exit;
+ 
++        if (source_mode == EROFS_MKFS_SOURCE_TAR) {
++                err = tarerofs_apply_selabels(root);
++                if(err)
++                        goto exit;
++        }
++
+ 	err = erofs_importer_load_tree(&importer,
+ 				       source_mode != EROFS_MKFS_SOURCE_LOCALDIR,
+ 				       incremental_mode);
 -- 
 2.51.2
 
