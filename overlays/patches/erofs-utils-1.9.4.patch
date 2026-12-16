@@ -1,6 +1,6 @@
-From 1468d337c6c572738253a853b5868d7f37310c02 Mon Sep 17 00:00:00 2001
+From f02fa994255b2d1371dda565fbe3d4f743cd4f12 Mon Sep 17 00:00:00 2001
 From: Samuel Cobb <sjcobb2003@gmail.com>
-Date: Wed, 16 Dec 2026 01:17:25 +0000
+Date: Wed, 16 Dec 2026 01:22:25 +0000
 Subject: [PATCH] erofs-utils: mkfs: 1.9.4 apply selinux file-contexts to tar
  inputs
 
@@ -25,14 +25,14 @@ index a816633..3e56659 100644
  #ifdef __cplusplus
  }
 diff --git a/include/erofs/xattr.h b/include/erofs/xattr.h
-index d12c292..00a35ed 100644
+index d12c292..9849a90 100644
 --- a/include/erofs/xattr.h
 +++ b/include/erofs/xattr.h
 @@ -28,6 +28,7 @@ ssize_t erofs_sys_lsetxattr(const char *path, const char *name,
  
  int erofs_xattr_init(struct erofs_sb_info *sbi);
  int erofs_scan_file_xattrs(struct erofs_inode *inode);
-+int erofs_set_selabel_xattr(strict erofs_inode *root, const char *path);
++int erofs_set_selabel_xattr(struct erofs_inode *root, const char *path);
  int erofs_prepare_xattr_ibody(struct erofs_inode *inode, bool noroom);
  char *erofs_export_xattr_ibody(struct erofs_inode *inode);
  int erofs_load_shared_xattrs_from_path(struct erofs_sb_info *sbi, const char *path,
