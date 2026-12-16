@@ -1,6 +1,6 @@
-From f02fa994255b2d1371dda565fbe3d4f743cd4f12 Mon Sep 17 00:00:00 2001
+From 3260364d6c8e1f56e7b1505f720d6d405b045cf8 Mon Sep 17 00:00:00 2001
 From: Samuel Cobb <sjcobb2003@gmail.com>
-Date: Wed, 16 Dec 2026 01:22:25 +0000
+Date: Wed, 16 Dec 2026 01:47:26 +0000
 Subject: [PATCH] erofs-utils: mkfs: 1.9.4 apply selinux file-contexts to tar
  inputs
 
@@ -37,7 +37,7 @@ index d12c292..9849a90 100644
  char *erofs_export_xattr_ibody(struct erofs_inode *inode);
  int erofs_load_shared_xattrs_from_path(struct erofs_sb_info *sbi, const char *path,
 diff --git a/lib/tar.c b/lib/tar.c
-index cf60b02..bb56c2c 100644
+index cf60b02..c4707e2 100644
 --- a/lib/tar.c
 +++ b/lib/tar.c
 @@ -1,5 +1,7 @@
@@ -73,7 +73,7 @@ index cf60b02..bb56c2c 100644
 +                        continue;
 +
 +                if(*path)
-+                        ret = asprintf(&subpath, "%s%s", path, d->name);
++                        ret = asprintf(&subpath, "%s/%s", path, d->name);
 +                else
 +                        ret = asprintf(&subpath, "%s", d->name);
 +
