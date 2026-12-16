@@ -26,7 +26,7 @@ runCommand "erofs-2-image"
 
     # Previous comment no longer valid since streams are not supported in erofs yet.
     # We should reference our (alread stripped down) children images directly.
-    mkfs.erofs -zlz4 -T 0 --ovlfs-strip=0 \ # Pe
+    mkfs.erofs -zlz4 -T 0 --ovlfs-strip=0 \
       -U 00000000-0000-0000-0000-000000000000 \
       "$out" ${lib.escapeShellArgs (lib.sort (a: b: a < b) (map toString images))}
 
