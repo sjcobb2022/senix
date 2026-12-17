@@ -1,8 +1,16 @@
-From fdb3f3ed66acef32d3359fe29283c7fdd63db762 Mon Sep 17 00:00:00 2001
+From 38ce20ba034b4b25e70d4cdc9e2a258cc1dd71cc Mon Sep 17 00:00:00 2001
 From: Samuel Cobb <sjcobb2003@gmail.com>
-Date: Wed, 16 Dec 2026 01:45:42 +0000
-Subject: [PATCH] erofs-utils: mkfs: apply selinux file-contexts to tar inputs
+Date: Thu, 17 Dec 2026 00:39:55 +0000
+Subject: [PATCH v2] erofs-utils: mkfs: apply selinux file-contexts to tar
+ inputs
 
+Provided is the updated patch outlining the recommended changes noted
+in https://github.com/erofs/erofs-utils/issues/62.
+
+These are sweeping changes and no longer have any relation to the
+initial patch.
+
+Signed-off-by: Samuel Cobb <sjcobb2003@gmail.com>
 ---
  include/erofs/tar.h   |  1 +
  include/erofs/xattr.h |  1 +
