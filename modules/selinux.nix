@@ -48,6 +48,26 @@ in
       description = "The SELinux enforcement mode.";
       default = "permissive";
     };
+
+    relabel = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = cfg.enable;
+        defaultText = lib.literalExpression "config.security.selinux.enable";
+      };
+
+      fileContexts = lib.mkOption {
+        type = lib.types.str;
+        default = "${pkgs.selinux-refpolicy-monolithic}/etc/selinux/refpolicy/contexts/files/file_contexts";
+        defaultText = lib.literalExpression "\${pkgs.selinux-refpolicy-monolithic}/etc/selinux/refpolicy/contexts/files/file_contexts";
+      };
+
+      # List of directories NOT to relabel
+      exclude = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -120,6 +140,44 @@ in
           echo "$cmd" > /var/lib/selinux/activate-check
         fi
       '';
+    };
+
+    boot.initrd.systemd = lib.mkIf cfg.relabel.enable {
+      storePaths = [
+        lib.getExe'
+        pkgs.policycoreutils
+        "setfiles"
+      ];
+
+      services.selinux-relabel = {
+        description = "Label root file system";
+        after = [ "initrd-nixos-activation.service" ];
+        before = [ "initrd-switch-root.service" ];
+        requiredBy = [ "initrd-switch-root.service" ];
+        unitConfig.DefaultDependencies = false;
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.escapeShellArgs (
+            [
+              (lib.getExe' pkgs.policycoreutils "setfiles")
+              "-F"
+              "-q"
+              "-m"
+              "-x"
+              "-r"
+              "/sysroot"
+            ]
+            ++ lib.concatMap (d: [
+              "-e"
+              "/sysroot${d}"
+            ]) cfg.relabel.exclude
+            ++ [
+              "/sysroot${cfg.relabel.fileContexts}"
+              "/sysroot"
+            ]
+          );
+        };
+      };
     };
   };
 }

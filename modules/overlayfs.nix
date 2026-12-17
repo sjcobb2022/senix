@@ -103,6 +103,11 @@ in
 
         # Make sure the image is in the closure since we only reference by string
         system.extraDependencies = [ erofsImage ];
+
+        security.selinux.relabel.exclude = [
+          "/nix/store"
+          realStoreDir
+        ];
       }
 
       # Setup absolute filesystem stuff
