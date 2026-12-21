@@ -148,7 +148,6 @@ in
         pkgs.policycoreutils
         "setfiles"
       ];
-
       services.selinux-relabel = {
         description = "Label root file system";
         after = [ "initrd-nixos-activation.service" ];
@@ -167,10 +166,10 @@ in
               "-r"
               "/sysroot"
             ]
-            ++ lib.concatMap (d: [
+            ++ (lib.concatMap (d: [
               "-e"
               "/sysroot${d}"
-            ]) cfg.relabel.exclude
+            ]) cfg.relabel.exclude)
             ++ [
               "/sysroot${cfg.relabel.fileContexts}"
               "/sysroot"

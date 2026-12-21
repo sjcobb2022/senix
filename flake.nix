@@ -46,6 +46,7 @@
         remote-deployment = ./tests/remote-deployment.nix;
         # build-in-vm = ./tests/build-image-in-vm.nix;
         erofs-generation = ./tests/erofs-generation.nix;
+        xattrs = ./tests/xattrs.nix;
       };
     in
     {
