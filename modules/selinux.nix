@@ -1,4 +1,4 @@
-# Taken directly from https://github.com/NixOS/nixpkgs/pull/396177/commits/394ec3e8b8a6415f28190d3a4fca717ab77a4ce5
+# Based on https://github.com/NixOS/nixpkgs/pull/396177/commits/394ec3e8b8a6415f28190d3a4fca717ab77a4ce5
 {
   config,
   lib,
@@ -7,35 +7,20 @@
 }:
 let
   cfg = config.security.selinux;
+
+  policyDir = "${cfg.refpolicyPackage}/etc/selinux/${cfg.type}";
 in
 {
   options.security.selinux = {
     enable = lib.mkEnableOption "SELinux";
 
-    policy = lib.mkOption {
-      type = lib.types.path;
-      description = "The path to the SELinux policy.";
-      default = "${
-        pkgs.selinux-refpolicy.override {
-          inherit (cfg) policyVersion;
-        }
-      }/share/selinux/refpolicy";
-      defaultText = lib.literalExpression ''
-        "''${pkgs.selinux-refpolicy.override {
-          inherit (config.security.selinux) policyVersion;
-        }}/share/selinux/refpolicy"
-      '';
-    };
-
-    policyVersion = lib.mkOption {
-      type = lib.types.nullOr lib.types.int;
-      description = "The version of the SELinux policy.";
-      default = null;
-    };
+    # Reference the policy package as a whole so we can have a single instance.enable
+    # Maybe add an assertion somewhere saying that we should be monilithic?
+    refpolicyPackage = lib.mkPackageOption pkgs "selinux-refpolicy-monolithic" { };
 
     type = lib.mkOption {
       type = lib.types.str;
-      description = "The SELinux policy type to load.";
+      description = "The SELinux policy type to load. Must match the name the policy package was built with.";
       default = "refpolicy";
     };
 
@@ -58,8 +43,8 @@ in
 
       fileContexts = lib.mkOption {
         type = lib.types.str;
-        default = "${pkgs.selinux-refpolicy-monolithic}/etc/selinux/refpolicy/contexts/files/file_contexts";
-        defaultText = lib.literalExpression "\${pkgs.selinux-refpolicy-monolithic}/etc/selinux/refpolicy/contexts/files/file_contexts";
+        default = "${policyDir}/contexts/files/file_contexts";
+        defaultText = lib.literalExpression ''"''${config.security.selinux.refpolicyPackage}/etc/selinux/''${config.security.selinux.type}/contexts/files/file_contexts"'';
       };
 
       # List of directories NOT to relabel
@@ -89,27 +74,8 @@ in
         SELINUXTYPE=${cfg.type}
       '';
 
-      "selinux/semanage.conf".text =
-        lib.optionalString (cfg.policyVersion != null) ''
-          policy-version = ${toString cfg.policyVersion}
-        ''
-        + ''
-          compiler-directory = ${pkgs.policycoreutils}/libexec/selinux/hll
-
-          [load_policy]
-          path = ${lib.getExe' pkgs.policycoreutils "load_policy"}
-          [end]
-
-          [setfiles]
-          path = ${lib.getExe' pkgs.policycoreutils "setfiles"}
-          args = -q -c $@ $<
-          [end]
-
-          [sefcontext_compile]
-          path = ${lib.getExe' pkgs.libselinux "sefcontext_compile"}
-          args = -r $@
-          [end]
-        '';
+      # The policy is prebuilt, so it only needs to be linked into place.
+      "selinux/${cfg.type}".source = policyDir;
     };
 
     environment.systemPackages = [
@@ -117,36 +83,9 @@ in
       pkgs.policycoreutils
     ];
 
-    system.activationScripts.selinux = {
-      deps = [ "etc" ];
-
-      text = ''
-        install -d -m0755 /var/lib/selinux
-
-        cmd="${lib.getExe' pkgs.policycoreutils "semodule"} \
-          -s ${lib.escapeShellArg cfg.type} \
-          -i ${lib.escapeShellArg cfg.policy}/*.pp"
-
-        skipSELinuxActivation=0
-
-        if [ -f /var/lib/selinux/activate-check ]; then
-          if [ "$(cat /var/lib/selinux/activate-check)" = "$cmd" ]; then
-            skipSELinuxActivation=1
-          fi
-        fi
-
-        if [ "$skipSELinuxActivation" -eq 0 ]; then
-          eval "$cmd"
-          echo "$cmd" > /var/lib/selinux/activate-check
-        fi
-      '';
-    };
-
     boot.initrd.systemd = lib.mkIf cfg.relabel.enable {
       storePaths = [
-        lib.getExe'
-        pkgs.policycoreutils
-        "setfiles"
+        (lib.getExe' pkgs.policycoreutils "setfiles")
       ];
       services.selinux-relabel = {
         description = "Label root file system";
