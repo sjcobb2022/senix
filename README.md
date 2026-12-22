@@ -20,7 +20,7 @@ Made without the use of AI.
 - [ ] Integrate CIL library attempt.
 - [ ] Consider initrd mount instead of manual mounting stuff.
 - [ ] Upstream userspace stuff to make selinux compatible.
-- [ ] Write test suite for just mounting (should also validate file size which
+- [x] Write test suite for just mounting (should also validate file size which
       was prev error in code).
 
 ## Plans
