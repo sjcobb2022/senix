@@ -48,9 +48,7 @@ in {
       # List of directories NOT to relabel
       exclude = lib.mkOption {
         type = lib.types.listOf lib.types.str;
-        default = [
-          "/var/empty"
-        ];
+        default = [];
       };
     };
   };
@@ -67,6 +65,9 @@ in {
     ];
 
     security.lsm = ["selinux"];
+
+    # needs var empty
+    security.selinux.relabel.exclude = ["/var/empty"];
 
     environment.etc = {
       "selinux/config".text = ''
