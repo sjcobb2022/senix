@@ -98,28 +98,24 @@ in
         unitConfig.DefaultDependencies = false;
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = [
-            lib.escapeShellArgs
-            (
-              [
-                (lib.getExe' pkgs.policycoreutils "setfiles")
-                "-F"
-                "-q"
-                "-m"
-                "-r"
-                "/sysroot"
-              ]
-              ++ (lib.concatMap (d: [
-                "-e"
-                "/sysroot${d}"
-              ]) cfg.relabel.exclude)
-              ++ [
-                "/sysroot${cfg.relabel.fileContexts}"
-                "/sysroot"
-              ]
-            )
-            "ls -Zd /nix /nix/store /nix/store/*-bash-*/bin"
-          ];
+          ExecStart = lib.escapeShellArgs (
+            [
+              (lib.getExe' pkgs.policycoreutils "setfiles")
+              "-F"
+              "-q"
+              "-m"
+              "-r"
+              "/sysroot"
+            ]
+            ++ (lib.concatMap (d: [
+              "-e"
+              "/sysroot${d}"
+            ]) cfg.relabel.exclude)
+            ++ [
+              "/sysroot${cfg.relabel.fileContexts}"
+              "/sysroot"
+            ]
+          );
         };
       };
     };
