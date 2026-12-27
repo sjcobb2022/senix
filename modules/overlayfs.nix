@@ -130,6 +130,8 @@ in
           options = [
             "metacopy=on"
             "redirect_dir=on"
+            # any user should probably be able to read the nix store so that they can run any executable.
+            "rootcontext=system_u:object_r:usr_t:s0"
           ];
           depends = [
             metadataDir
