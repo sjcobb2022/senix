@@ -91,7 +91,7 @@ let
       system.switch.enable = true;
 
       security.selinux.enable = true;
-      security.selinux.mode = "enforcing";
+      security.selinux.mode = "permissive";
 
       networking.hostName = lib.mkForce initial;
       networking.interfaces.eth1.ipv4.addresses =

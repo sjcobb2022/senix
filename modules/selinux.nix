@@ -4,17 +4,19 @@
   lib,
   pkgs,
   ...
-}: let
+}:
+let
   cfg = config.security.selinux;
 
   policyDir = "${cfg.refpolicyPackage}/etc/selinux/${cfg.type}";
-in {
+in
+{
   options.security.selinux = {
     enable = lib.mkEnableOption "SELinux";
 
     # Reference the policy package as a whole so we can have a single instance.enable
     # Maybe add an assertion somewhere saying that we should be monilithic?
-    refpolicyPackage = lib.mkPackageOption pkgs "selinux-refpolicy-monolithic" {};
+    refpolicyPackage = lib.mkPackageOption pkgs "selinux-refpolicy-monolithic" { };
 
     type = lib.mkOption {
       type = lib.types.str;
@@ -48,7 +50,7 @@ in {
       # List of directories NOT to relabel
       exclude = lib.mkOption {
         type = lib.types.listOf lib.types.str;
-        default = [];
+        default = [ ];
       };
     };
   };
@@ -64,10 +66,10 @@ in {
       }
     ];
 
-    security.lsm = ["selinux"];
+    security.lsm = [ "selinux" ];
 
     # needs var empty
-    security.selinux.relabel.exclude = ["/var/empty"];
+    security.selinux.relabel.exclude = [ "/var/empty" ];
 
     environment.etc = {
       "selinux/config".text = ''
@@ -90,31 +92,34 @@ in {
       ];
       services.selinux-relabel = {
         description = "Label root file system";
-        after = ["initrd-nixos-activation.service"];
-        before = ["initrd-switch-root.service"];
-        requiredBy = ["initrd-switch-root.service"];
+        after = [ "initrd-nixos-activation.service" ];
+        before = [ "initrd-switch-root.service" ];
+        requiredBy = [ "initrd-switch-root.service" ];
         unitConfig.DefaultDependencies = false;
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = lib.escapeShellArgs (
-            [
-              (lib.getExe' pkgs.policycoreutils "setfiles")
-              "-F"
-              "-q"
-              "-m"
-              "-r"
-              "/sysroot"
-            ]
-            ++ (lib.concatMap (d: [
+          ExecStart = [
+            lib.escapeShellArgs
+            (
+              [
+                (lib.getExe' pkgs.policycoreutils "setfiles")
+                "-F"
+                "-q"
+                "-m"
+                "-r"
+                "/sysroot"
+              ]
+              ++ (lib.concatMap (d: [
                 "-e"
                 "/sysroot${d}"
-              ])
-              cfg.relabel.exclude)
-            ++ [
-              "/sysroot${cfg.relabel.fileContexts}"
-              "/sysroot"
-            ]
-          );
+              ]) cfg.relabel.exclude)
+              ++ [
+                "/sysroot${cfg.relabel.fileContexts}"
+                "/sysroot"
+              ]
+            )
+            "ls -Zd /nix /nix/store /nix/store/*-bash-*/bin"
+          ];
         };
       };
     };
