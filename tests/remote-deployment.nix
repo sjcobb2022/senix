@@ -186,7 +186,7 @@ pkgs.testers.nixosTest {
           assert machine2.succeed("readlink -f /run/current-system").strip() == "${toplevel2}"
           assert machine3.succeed("readlink -f /run/current-system").strip() == "${toplevel3}"
 
-      with subtest("debug attrs of nix store")
+      with subtest("debug attrs of nix store"):
           print(machine2.succeed("ls -Zd /nix /nix/store /nix/store/*-bash-*/bin"))
           print(machine3.succeed("ls -Zd /nix /nix/store /nix/store/*-bash-*/bin"))
 
