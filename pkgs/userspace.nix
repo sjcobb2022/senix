@@ -44,4 +44,7 @@
       {
         doCheck = false;
       };
+
+  # expose erofs-utils from overlay
+  erofs-utils = pkgs.erofs-utils;
 }
