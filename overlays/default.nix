@@ -8,9 +8,9 @@ final: prev: {
   });
 
   # Get tests working: ref https://github.com/NixOS/nixpkgs/issues/570146
-  swtpm = prev.swtpm.overrideAttrs {
-    doCheck = false;
-  };
+  # swtpm = prev.swtpm.overrideAttrs {
+  #   doCheck = false;
+  # };
 
   # use override erofs-utils for packages
   erofs-utils = (prev.erofs-utils.override { selinuxSupport = true; }).overrideAttrs (

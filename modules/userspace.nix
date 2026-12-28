@@ -8,11 +8,15 @@ let
   inherit (lib)
     mkOption
     mkIf
-    types
     mkDefault
+    types
     ;
 
   cfg = config.security.selinux.userspace;
+
+  selinuxPkgs = import ../pkgs/userspace.nix {
+    inherit pkgs lib;
+  };
 in
 {
   options.security.selinux.userspace = {
@@ -25,45 +29,21 @@ in
   };
 
   config = mkIf cfg.enable {
-    systemd.package = mkDefault (pkgs.systemd.override { withSelinux = true; });
+    systemd.package = mkDefault selinuxPkgs.systemd;
 
-    services.openssh.package = mkDefault (pkgs.openssh.override { withSelinux = true; });
+    services.openssh.package = mkDefault selinuxPkgs.openssh;
 
-    # TODO: Open nixpkgs issue to make this configurable
-    services.dbus.dbusPackage = mkDefault (
-      pkgs.dbus.overrideAttrs (old: {
-        buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.libselinux ];
-        mesonFlags = (old.mesonFlags or [ ]) ++ [ (lib.mesonEnable "selinux" true) ];
-      })
-    );
+    services.dbus.dbusPackage = mkDefault selinuxPkgs.dbus;
 
-    # TODO: Open a nixpkgs issue to make this configurable.
-    security.pam.package = mkDefault (
-      pkgs.linux-pam.overrideAttrs (old: {
-        buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.libselinux ];
-        mesonFlags = (old.mesonFlags or [ ]) ++ [ (lib.mesonEnable "selinux" true) ];
+    security.pam.package = mkDefault selinuxPkgs.linux-pam;
 
-        postPatch =
-          (old.postPatch or "")
-          # bash
-          + ''
-            substituteInPlace modules/module-meson.build \
-              --replace-fail "  install_emptydir(
-                sepermit_lockdir,
-                install_tag: 'config',
-              )
-            " ""
-          '';
-      })
-    );
+    # Needed for pam since it looks for this.
+    systemd.tmpfiles.rules = [
+      "d /run/sepermit 0755 root root -"
+    ];
 
-    systemd.tmpfiles.rules = [ "d /run/sepermit 0755 root root -" ];
-
-    # Disable check because the sandbox that we have at least does not have selinux enable so it can't run the necessary tests.
     environment.systemPackages = [
-      (lib.hiPrio (
-        (pkgs.coreutils-full.override { selinuxSupport = true; }).overrideAttrs { doCheck = false; }
-      ))
+      (lib.hiPrio selinuxPkgs.coreutils-full)
     ];
   };
 }

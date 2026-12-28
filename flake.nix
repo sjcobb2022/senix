@@ -27,7 +27,7 @@
       inherit (nixpkgs) lib;
       forEachSystem = nixpkgs.lib.genAttrs [
         "x86_64-linux"
-        "aarch64-darwin"
+        "aarch64-linux"
       ];
 
       # Apply overlay to our custom packages to make things easier, might roll this back and make it specific again at some point.
@@ -44,7 +44,6 @@
       tests = {
         selinux = ./tests/selinux.nix;
         remote-deployment = ./tests/remote-deployment.nix;
-        # build-in-vm = ./tests/build-image-in-vm.nix;
         erofs-generation = ./tests/erofs-generation.nix;
         xattrs = ./tests/xattrs.nix;
       };
@@ -62,6 +61,26 @@
           self.nixosModules.userspace
         ];
       };
+
+      packages = forEachPkgs (
+        pkgs:
+        import ./pkgs/userspace.nix {
+          inherit pkgs lib;
+        }
+      );
+
+      nixosConfigurations = forEachSystem (
+        system:
+        nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = [
+            self.nixosModules.senix
+            {
+              security.selinux.enable = true;
+            }
+          ];
+        }
+      );
 
       lib.cil = import ./lib/cil.nix;
 
