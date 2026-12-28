@@ -20,6 +20,8 @@ Made without the use of AI.
 - [ ] Integrate CIL library attempt.
 - [ ] Consider initrd mount instead of manual mounting stuff.
 - [ ] Upstream userspace stuff to make selinux compatible.
+- [ ] Double check that we have all the proper selinux overrides for userspace.
+      (i.e. linux-utils, sudo etc.)
 - [x] Write test suite for just mounting (should also validate file size which
       was prev error in code).
 
