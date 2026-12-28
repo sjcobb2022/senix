@@ -90,6 +90,35 @@ in
       storePaths = [
         (lib.getExe' pkgs.policycoreutils "setfiles")
       ];
+
+      services.debug-selinux = {
+        wantedBy = [ "initrd.target" ];
+
+        before = [ "initrd.target" ];
+
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = pkgs.writeShellScript "debug-selinux" ''
+            set -x
+
+            echo "=== SELinux filesystem ==="
+            mount | grep selinux || true
+
+            echo "=== SELinux state ==="
+            cat /sys/fs/selinux/enforce || true
+
+            echo "=== SELinux configuration ==="
+            ls -la /etc/selinux || true
+
+            echo "=== SELinux policy ==="
+            find /etc/selinux -type f || true
+
+            echo "=== Kernel command line ==="
+            cat /proc/cmdline
+          '';
+        };
+      };
+
       services.selinux-relabel = {
         description = "Label root file system";
         after = [ "initrd-nixos-activation.service" ];

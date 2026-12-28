@@ -102,6 +102,7 @@ in
         # Make sure the image is in the closure since we only reference by string
         system.extraDependencies = [ erofsImage ];
 
+        # do not relabel the following paths
         security.selinux.relabel.exclude = lib.mkIf selinux.enable [
           "/nix/store"
           realStoreDir
@@ -158,9 +159,8 @@ in
         };
       }))
 
-      # If we need a bind unit, then we have to bind the real store using a initrd service because
-      # we can't do it through nix modules because of ordering issues. Because of various other
-      # fuckery we can't depend on the fileSystem module.
+      # We have to bind the real store using a initrd service because
+      # we can't do it through nix modules because of ordering issues.
       (lib.mkIf (!hasStoreMount) {
         boot.initrd.systemd.services.bind-real-store = {
           wantedBy = [ "initrd-root-fs.target" ];
