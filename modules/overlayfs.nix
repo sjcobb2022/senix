@@ -76,6 +76,15 @@ in
         A list of closures to be described by the nixos system
       '';
     };
+
+    rootContext = mkOption {
+      type = types.str;
+      # any user should probably be able to read the nix store so that they can run any executable.
+      default = "system_u:object_r:usr_t:s0";
+      description = ''
+        The selinux file context of the root of the generated erofs image. This is applied separately to the filecontexts.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable (
@@ -131,8 +140,6 @@ in
           options = [
             "metacopy=on"
             "redirect_dir=on"
-            # any user should probably be able to read the nix store so that they can run any executable.
-            "rootcontext=system_u:object_r:usr_t:s0"
           ];
           depends = [
             metadataDir
