@@ -43,15 +43,18 @@ let
 
   imgHostname = imageFor hostname;
   imgOther = imageFor other;
+  rootContext = "system_u:object_r:usr_t:s0";
   merged = merge {
     images = [
       imgHostname
       imgOther
     ];
+    inherit rootContext;
   };
+
   imgErofs = mkErofs {
     closure = pkgs.closureInfo { rootPaths = [ consumer ]; };
-    inherit contexts;
+    inherit contexts rootContext;
   };
   imgHostname' = imgHostname.overrideAttrs (_: {
     name = "erofs-image-hostname-again";

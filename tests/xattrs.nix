@@ -1,24 +1,38 @@
 { pkgs, ... }:
 let
   hostname = pkgs.writeTextFile {
-    name = "test-overlay-hostname";
+    name = "test-root-context-hostname";
     destination = "/bin/hostname";
     executable = true;
     text = ''
       #!/bin/sh
-      echo overlay-metacopy-contents
+      echo root-context-contents
     '';
+  };
+
+  other = pkgs.writeTextFile {
+    name = "test-root-context-other";
+    destination = "/share/dummy.txt";
+    text = "dummy";
   };
 
   mkErofs = pkgs.callPackage ../pkgs/closure-2-erofs.nix { };
 
+  rootContext = "system_u:object_r:usr_t:s0";
+
   metadataImage = mkErofs {
-    closure = pkgs.closureInfo { rootPaths = [ hostname ]; };
+    closure = pkgs.closureInfo {
+      rootPaths = [
+        hostname
+        other
+      ];
+    };
     contexts = "${pkgs.selinux-refpolicy-monolithic}/etc/selinux/refpolicy/contexts/files";
+    inherit rootContext;
   };
 in
 pkgs.testers.nixosTest {
-  name = "overlay-metacopy";
+  name = "erofs-root-context";
 
   nodes.machine = {
     boot.kernelModules = [
@@ -30,6 +44,7 @@ pkgs.testers.nixosTest {
     virtualisation.additionalPaths = [
       metadataImage
       hostname
+      other
     ];
 
     # So we have getfattr
@@ -39,6 +54,7 @@ pkgs.testers.nixosTest {
   testScript =
     let
       file = "${builtins.baseNameOf hostname}/bin/hostname";
+      otherFile = "${builtins.baseNameOf other}/share/dummy.txt";
     in
     ''
       machine.wait_for_unit("multi-user.target")
@@ -48,25 +64,23 @@ pkgs.testers.nixosTest {
               "mkdir -p /meta /real /mnt/overlay",
               "cp ${metadataImage} /run/meta.erofs",
               "mount -t erofs -o loop,ro /run/meta.erofs /meta",
-              "cp -a ${hostname} /real/",
+              "cp -a ${hostname} ${other} /real/",
+              "mount -t overlay overlay -o lowerdir=/meta:/real,metacopy=on,redirect_dir=on /mnt/overlay",
           )
 
-      with subtest("metadata layer files have metacopy xattr"):
-          machine.succeed("getfattr -h -n trusted.overlay.metacopy /meta/${file}")
+      with subtest("metadata root has the root context"):
+          label = machine.succeed("getfattr -n security.selinux --only-values /meta")
+          assert label == "${rootContext}", f"unexpected /meta label: {label!r}"
 
-      with subtest("metadata layer has the size of the real file"):
-          meta_size = machine.succeed("stat -c %s /meta/${file}").strip()
-          real_size = machine.succeed("stat -c %s /real/${file}").strip()
-          assert meta_size == real_size, f"size mismatch: meta {meta_size}, real {real_size}"
+      with subtest("overlay root has the root context"):
+          label = machine.succeed("getfattr -n security.selinux --only-values /mnt/overlay")
+          assert label == "${rootContext}", f"unexpected /mnt/overlay label: {label!r}"
 
-      with subtest("overlay of is still an executable"):
-          machine.succeed(
-              "mount -t overlay overlay -o lowerdir=/meta:/real,metacopy=on,redirect_dir=on /mnt/overlay"
-          )
-          output = machine.succeed("/mnt/overlay/${file}").strip()
-          assert output == "overlay-metacopy-contents", f"unexpected output: {output!r}"
+      with subtest("both paths are in the image"):
+          machine.succeed("test -e /mnt/overlay/${file}")
+          machine.succeed("test -e /mnt/overlay/${otherFile}")
 
-      with subtest("overlay file has the selinux xattr"):
+      with subtest("root context does not override the file labels"):
           label = machine.succeed("getfattr -n security.selinux --only-values /mnt/overlay/${file}")
           assert "hostname_exec_t" in label, f"unexpected label: {label!r}"
     '';

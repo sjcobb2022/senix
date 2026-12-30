@@ -7,6 +7,7 @@
 {
   closure,
   contexts ? "${pkgs.selinux-refpolicy-monolithic}/etc/selinux/refpolicy/contexts/files",
+  rootContext,
 }:
 let
   mkSubs = callPackage ../pkgs/util/pkg-2-subs.nix { };
@@ -32,4 +33,7 @@ let
       context = "${contextFor path}/file_contexts";
     };
 in
-merge { images = map imageFor paths; }
+merge {
+  inherit rootContext;
+  images = map imageFor paths;
+}
