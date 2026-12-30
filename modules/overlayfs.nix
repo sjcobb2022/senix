@@ -25,6 +25,7 @@ let
   erofsImage = pkgs.callPackage ../pkgs/closure-2-erofs.nix { } {
     closure = closureInfo;
     contexts = "${selinux.refpolicyPackage}/etc/selinux/${selinux.type}/contexts/files";
+    rootContext = cfg.rootContext;
   };
 
   hasVmFs = options.virtualisation ? fileSystems;
