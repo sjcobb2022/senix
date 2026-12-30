@@ -12,7 +12,7 @@ final: prev: {
   # use override erofs-utils for packages
   erofs-utils = (prev.erofs-utils.override {selinuxSupport = true;}).overrideAttrs (
     old: let
-      dir = ./patches/${old.version};
+      dir = ./patches/erofs-utils/${old.version};
     in {
       patches =
         (old.patches or [])
