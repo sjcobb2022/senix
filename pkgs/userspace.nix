@@ -37,13 +37,9 @@
   });
 
   # Disable checks because the sandbox doesn't have SELinux enabled.
-  coreutils-full =
-    (pkgs.coreutils-full.override {
-      selinuxSupport = true;
-    }).overrideAttrs
-      {
-        doCheck = false;
-      };
+  coreutils-full = (pkgs.coreutils-full.override { selinuxSupport = true; }).overrideAttrs {
+    doCheck = false;
+  };
 
   # expose erofs-utils from overlay
   erofs-utils = pkgs.erofs-utils;
