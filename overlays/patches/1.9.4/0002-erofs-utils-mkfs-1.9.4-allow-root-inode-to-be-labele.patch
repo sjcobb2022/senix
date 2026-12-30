@@ -1,0 +1,149 @@
+From 651784356ef2afe064d8e02f99f38da4a47498c9 Mon Sep 17 00:00:00 2001
+From: Samuel Cobb <sjcobb2003@gmail.com>
+Date: Tue, 29 Dec 2026 23:46:08 +0000
+Subject: [PATCH 2/2] erofs-utils: mkfs: 1.9.4 allow root inode to be labeled
+
+This allows the root inode to be labeled without relabeling the whole
+inode tree. This is beneficial as it means we can combine already
+labeled erofs images together whilst maintaining an appropriate root
+node once they are combined.
+
+Signed-off-by: Samuel Cobb <sjcobb2003@gmail.com>
+---
+ include/erofs/xattr.h |  1 +
+ lib/xattr.c           | 11 +++++++++++
+ man/mkfs.erofs.1      |  8 ++++++++
+ mkfs/main.c           | 29 +++++++++++++++++++++++++++++
+ 4 files changed, 49 insertions(+)
+
+diff --git a/include/erofs/xattr.h b/include/erofs/xattr.h
+index e09e829..1ce3840 100644
+--- a/include/erofs/xattr.h
++++ b/include/erofs/xattr.h
+@@ -29,6 +29,7 @@ ssize_t erofs_sys_lsetxattr(const char *path, const char *name,
+ int erofs_xattr_init(struct erofs_sb_info *sbi);
+ int erofs_scan_file_xattrs(struct erofs_inode *inode);
+ int erofs_apply_selabels(struct erofs_inode *root, bool no_xattrs);
++int erofs_set_root_context(struct erofs_inode *root, const char *context);
+ int erofs_prepare_xattr_ibody(struct erofs_inode *inode, bool noroom);
+ char *erofs_export_xattr_ibody(struct erofs_inode *inode);
+ int erofs_load_shared_xattrs_from_path(struct erofs_sb_info *sbi, const char *path,
+diff --git a/lib/xattr.c b/lib/xattr.c
+index b37c8ea..1598322 100644
+--- a/lib/xattr.c
++++ b/lib/xattr.c
+@@ -745,6 +745,17 @@ int erofs_apply_selabels(struct erofs_inode *root, bool no_xattrs)
+ 	return 0;
+ }
+ 
++int erofs_set_root_context(struct erofs_inode *root, const char *context)
++{
++#ifdef HAVE_LIBSELINUX
++	erofs_removexattr(root, XATTR_NAME_SECURITY_SELINUX);
++	return erofs_vfs_setxattr(root, XATTR_NAME_SECURITY_SELINUX,
++				  context, strlen(context));
++#else
++        return 0;
++#endif
++}
++
+ int erofs_read_xattrs_from_disk(struct erofs_inode *inode)
+ {
+ 	ssize_t kllen;
+diff --git a/man/mkfs.erofs.1 b/man/mkfs.erofs.1
+index 65ec807..3bdc8b3 100644
+--- a/man/mkfs.erofs.1
++++ b/man/mkfs.erofs.1
+@@ -387,6 +387,14 @@ would overflow compact inodes. This is the default. Overrides
+ .B "\-\-quiet"
+ Quiet execution (do not write anything to standard output.)
+ .TP
++.BI "\-\-root-context=" context
++When merging EROFS images, set the SELinux label of the root directory of
++the merged image to \fIcontext\fR.
++No other inode is changed.
++It takes precedence over a
++.B \-\-file-contexts
++entry matching the root directory.
++.TP
+ .BI "\-\-root-xattr-isize=" #
+ Ensure the inline xattr size of the root directory is # bytes at least.
+ .TP
+diff --git a/mkfs/main.c b/mkfs/main.c
+index e3eb812..2809049 100644
+--- a/mkfs/main.c
++++ b/mkfs/main.c
+@@ -43,6 +43,7 @@ static struct option long_options[] = {
+ 	{"exclude-regex", required_argument, NULL, 3},
+ #ifdef HAVE_LIBSELINUX
+ 	{"file-contexts", required_argument, NULL, 4},
++        {"root-context", required_argument, NULL, 540},
+ #endif
+ 	{"force-uid", required_argument, NULL, 5},
+ 	{"force-gid", required_argument, NULL, 6},
+@@ -203,6 +204,7 @@ static void usage(int argc, char **argv)
+ 		" --exclude-regex=X      avoid including files that match X (X = regular expression)\n"
+ #ifdef HAVE_LIBSELINUX
+ 		" --file-contexts=X      specify a file contexts file to setup selinux labels\n"
++                " --root-context=X       when merging images, set the selinux label of the root inode only\n"
+ #endif
+ 		" --force-uid=#          set all file uids to # (# = UID)\n"
+ 		" --force-gid=#          set all file gids to # (# = GID)\n"
+@@ -324,6 +326,8 @@ static enum {
+ 	EROFS_MKFS_SOURCE_REBUILD,
+ } source_mode;
+ 
++static const char *mkfs_root_context;
++
+ static unsigned int rebuild_src_count;
+ static LIST_HEAD(rebuild_src_list);
+ static u8 fixeduuid[16];
+@@ -1378,6 +1382,13 @@ static int mkfs_parse_options_cfg(struct erofs_importer_params *params,
+ 				return -EINVAL;
+ 			}
+ 			break;
++		case 540:
++			if (!*optarg) {
++				erofs_err("--root-context requires a non-empty context");
++				return -EINVAL;
++			}
++			mkfs_root_context = optarg;
++			break;
+ 		case 525:
+ 			cfg.c_timeinherit = TIMESTAMP_NONE;
+ 			break;
+@@ -1549,6 +1560,18 @@ static int mkfs_parse_options_cfg(struct erofs_importer_params *params,
+ 			return err;
+ 	}
+ 
++	if (mkfs_root_context) {
++		/* source_mode is only final once the sources are parsed */
++		if (source_mode != EROFS_MKFS_SOURCE_REBUILD) {
++			erofs_err("--root-context is only supported when merging EROFS images");
++			return -EINVAL;
++		}
++		if (mkfscfg.inlinexattr_tolerance < 0) {
++			erofs_err("--root-context cannot be used with xattrs disabled");
++			return -EINVAL;
++		}
++	}
++
+ 	if (quiet) {
+ 		cfg.c_dbg_lvl = EROFS_ERR;
+ 		cfg.c_showprogress = false;
+@@ -2024,6 +2047,12 @@ int main(int argc, char **argv)
+ 			goto exit;
+ 	}
+ 
++	if (mkfs_root_context) {
++		err = erofs_set_root_context(root, mkfs_root_context);
++		if (err)
++			goto exit;
++	}
++
+ 	err = erofs_importer_load_tree(&importer,
+ 				       source_mode != EROFS_MKFS_SOURCE_LOCALDIR,
+ 				       incremental_mode);
+-- 
+2.51.2
+
