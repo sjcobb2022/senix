@@ -8,7 +8,14 @@
 let
   cfg = config.security.selinux;
 
-  policyDir = "${cfg.refpolicyPackage}/etc/selinux/${cfg.type}";
+  cil = import ../lib/cil.nix { inherit lib; };
+
+  moduleFiles = lib.mapAttrs (
+    name: module:
+    if builtins.isList module then pkgs.writeText "${name}.cil" (cil.render module) else module
+  ) cfg.modules;
+
+  policyDir = "${cfg.policyPackage}/etc/selinux/${cfg.type}";
 in
 {
   options.security.selinux = {
@@ -17,6 +24,26 @@ in
     # Reference the policy package as a whole so we can have a single instance.enable
     # Maybe add an assertion somewhere saying that we should be monilithic?
     refpolicyPackage = lib.mkPackageOption pkgs "selinux-refpolicy-monolithic" { };
+
+    modules = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.either lib.types.path (lib.types.listOf lib.types.raw));
+      default = { };
+      description = ''
+        Extra CIL modules to include https://github.com/SELinuxProject/selinux/blob/main/secilc/docs/cil_introduction.md
+      '';
+    };
+
+    # Combined CIL and policy.
+    policyPackage = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      description = "Base refpolicy combined with custom cil modules";
+      default = pkgs.callPackage ../pkgs/policy.nix { } {
+        refpolicy = cfg.refpolicyPackage;
+        policyType = cfg.type;
+        extraModules = moduleFiles;
+      };
+    };
 
     type = lib.mkOption {
       type = lib.types.str;
@@ -90,34 +117,6 @@ in
       storePaths = [
         (lib.getExe' pkgs.policycoreutils "setfiles")
       ];
-
-      services.debug-selinux = {
-        wantedBy = [ "initrd.target" ];
-
-        before = [ "initrd.target" ];
-
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = pkgs.writeShellScript "debug-selinux" ''
-            set -x
-
-            echo "=== SELinux filesystem ==="
-            mount | grep selinux || true
-
-            echo "=== SELinux state ==="
-            cat /sys/fs/selinux/enforce || true
-
-            echo "=== SELinux configuration ==="
-            ls -la /etc/selinux || true
-
-            echo "=== SELinux policy ==="
-            find /etc/selinux -type f || true
-
-            echo "=== Kernel command line ==="
-            cat /proc/cmdline
-          '';
-        };
-      };
 
       services.selinux-relabel = {
         description = "Label root file system";
