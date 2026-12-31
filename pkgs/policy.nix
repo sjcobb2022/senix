@@ -5,8 +5,6 @@
   writeText,
   policycoreutils,
   libselinux,
-}:
-{
   refpolicy,
   policyType ? "refpolicy",
   extraModules ? { },
@@ -14,7 +12,7 @@
 let
   semanageConf = writeText "semanage.conf" ''
     compiler-directory = ${policycoreutils}/libexec/selinux/hll
-    # can mess up home directory stuff?
+    # Don't derive home directory labels from the build sandbox's users.
     usepasswd = false
 
     [setfiles]
@@ -28,7 +26,8 @@ let
     [end]
   '';
 
-  moduleDir = linkFarm "selinux-cil-modules" (
+  # semodule names a CIL module after its file name.
+  moduleDir = linkFarm "selinux-extra-modules" (
     lib.mapAttrs' (name: lib.nameValuePair "${name}.cil") extraModules
   );
 

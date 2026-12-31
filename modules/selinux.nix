@@ -38,7 +38,7 @@ in
       type = lib.types.package;
       readOnly = true;
       description = "Base refpolicy combined with custom cil modules";
-      default = pkgs.callPackage ../pkgs/policy.nix { } {
+      default = pkgs.callPackage ../pkgs/policy.nix {
         refpolicy = cfg.refpolicyPackage;
         policyType = cfg.type;
         extraModules = moduleFiles;
